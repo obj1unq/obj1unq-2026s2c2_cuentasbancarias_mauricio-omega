@@ -3,7 +3,253 @@ import casa.*
 describe "casa de pepe y julian" {
 
   // Descomentar si hiciera falta un metodo para inicializar el ambiente
-  // method initialize() {
-  // }
+  method initialize() {
+	cuentaDeGastoDeMantenimiento.saldo(0)
+  }
+  test "Caso de prueba de cuenta corriente"{
+	//Configurar la casa con la cuenta corriente con saldo 300. El total gastado en el mes es 0.
+	casa.cuentaBancaria(cuentaCorriente)
+	cuentaCorriente.depositar(300)
+	assert.equals(0, casa.gastoTotalDelMes())
+	
+	//Hacer un gasto de 200. El saldo queda en 100. El total gastado del mes es 200.
+	casa.gasto(200)
+	assert.equals(100, cuentaCorriente.saldo())
+	assert.equals(200, casa.gastoTotalDelMes())
+	
+	//Hacer un gasto de 400. El saldo queda en -300. El total gastado del mes es 600.
+	casa.gasto(400)
+	assert.equals(-300, cuentaCorriente.saldo())
+	assert.equals(600, casa.gastoTotalDelMes())
+	
+	//Indicar que cambió el mes. El total gastado ahora es 0.
+	casa.cambioDeMes()
+	assert.equals(0, casa.gastoTotalDelMes())
+  }
+  
+  test "Caso de prueba de cuenta con gastos de mantenimiento: caso normal"{
+	cuentaDeGastoDeMantenimiento.costoPorOperacion(20)
+	
+	//Para una cuenta vacía con 20 pesos de costo por operación, si se deposita 1000 pesos, el saldo queda en 980.
+	cuentaDeGastoDeMantenimiento.depositar(1000)
+	assert.equals(980, cuentaDeGastoDeMantenimiento.saldo())
+	
+	//Si luego se extrae 580, el saldo es 400.
+	cuentaDeGastoDeMantenimiento.extraer(580)
+	assert.equals(400, cuentaDeGastoDeMantenimiento.saldo())
+	
+	//Si luego se extrae 500, el saldo es -100.
+	cuentaDeGastoDeMantenimiento.extraer(500)
+	assert.equals(-100, cuentaDeGastoDeMantenimiento.saldo())
+	
+	//Si luego se deposita 150, el saldo es 30.
+	cuentaDeGastoDeMantenimiento.depositar(150)
+	assert.equals(30, cuentaDeGastoDeMantenimiento.saldo())
+  }
+  
+  test "Caso de prueba de cuenta con gastos de mantenimiento: caso excepcional"{
+	cuentaDeGastoDeMantenimiento.costoPorOperacion(20)
+	
+	//Para una cuenta vacía con 20 pesos de costo por operación, no se puede depositar 10 pesos. El saldo queda en 0.
+	assert.throwsException({ cuentaDeGastoDeMantenimiento.depositar(10)})
+	assert.equals(0, cuentaDeGastoDeMantenimiento.saldo())
+  }
 
 }
+
+describe "Ejercicio 2. Cuentas combinadas:" {
+	method initialize(){
+		//Configurar la casa para que use la cuenta combinada.
+		casa.cuentaBancaria(cuentaCombinada)
+		
+		//Configurar la cuenta combinada con:
+			//La primaria es la cuenta con gastos con 20 pesos de costo de operación y 0 de saldo.
+		cuentaCombinada.cuentaPrimaria(cuentaDeGastoDeMantenimiento)
+		cuentaDeGastoDeMantenimiento.costoPorOperacion(20)
+		cuentaDeGastoDeMantenimiento.saldo(0)
+		
+		//La secundaria es la cuenta corriente con 300 pesos de saldo.
+		cuentaCombinada.cuentaSecundaria(cuentaCorriente)
+		cuentaCorriente.saldo(300)
+	}
+	test "gastos con la cuenta combinada"{
+		//Se depositan 100 pesos en la combinada (van a la primaria, quedando 80 efectivos).
+		cuentaCombinada.depositar(100)
+		
+		//Verificar que el saldo de la combinada es 380 y el saldo de la cuenta con gastos es 80.
+		assert.equals(380, cuentaCombinada.saldo())
+		assert.equals(80, cuentaDeGastoDeMantenimiento.saldo())
+		
+		//Si se gasta 280 pesos, como salen 80 de la cuenta con gastos y 200 de la cuenta corriente,
+		//entonces hay que verificar que el total gastado es 280, el saldo de la combinada es 100,
+		//la cuenta con gastos queda en 0 y la cuenta corriente en 100.
+		casa.gasto(280)
+		
+		assert.equals(280, casa.gastoTotalDelMes())
+		assert.equals(100, cuentaCombinada.saldo())
+		assert.equals(0, cuentaDeGastoDeMantenimiento.saldo())
+		assert.equals(100, cuentaCorriente.saldo())
+		
+		//Se intenta depositar 10 pesos en la combinada. No se puede. El saldo sigue siendo 100.
+		assert.throwsException({cuentaCombinada.depositar(10)})
+		
+		//Se intenta hacer un gasto de 1000 pesos. No se puede. El saldo de la cuenta combinada
+		//sigue siendo 100 y el de la cuenta con gastos 0.
+		assert.throwsException({casa.gasto(1000)})
+		assert.equals(100, cuentaCombinada.saldo())
+		assert.equals(0, cuentaDeGastoDeMantenimiento.saldo())
+	}
+}
+
+describe "Casos de prueba de Ejercicio 3: Reparaciones y consumo"{
+	method initialize(){
+		vivere.capacidadOcupadaDeViveres(30)
+		casa.cuentaBancaria(cuentaCorriente)
+		cuentaCorriente.saldo(2000)
+	}
+	
+	test "Caso Prueba 1:"{
+		//Romper algo de 1000 pesos, aumentando el monto de reparación.
+		casa.romper(1000)
+		
+		//Verificar que la casa:
+		//No Tiene víveres suficientes.
+		assert.that(!casa.haySuficientesViveres())
+		//Hay que hacer reparaciones.
+		assert.that(casa.hayReparacionesQueHacer())
+		//No está en orden.
+		assert.that(!casa.estaEnOrden())
+		
+		//intentar comprar 80% de viveres de calidad 2. No se debería poder.
+		assert.throwsException({casa.comprarViveres(80, 2)})
+		//La cantidad de viveres sigue siendo 30%, el saldo 2000 y los gastos 0
+		assert.equals(30, vivere.capacidadOcupadaDeViveres())
+		assert.equals(2000, cuentaCorriente.saldo())
+		assert.equals(0, casa.gastoTotalDelMes())
+		
+		//comprar 20% de víveres de calidad 2. verificar que:
+		casa.comprarViveres(20, 2)
+		//Tiene víveres suficientes.
+		assert.that(casa.haySuficientesViveres())
+		//los viveres son 50
+		assert.equals(50, vivere.capacidadOcupadaDeViveres())
+		//No está en orden.
+		assert.that(!casa.estaEnOrden())
+		//El saldo de la cuenta corriente es 1960
+		assert.equals(1960, cuentaCorriente.saldo())
+		//el gasto mensual es de 40
+		assert.equals(40, casa.gastoTotalDelMes())
+		
+		//realizar las reparaciones y verificar que:
+		casa.hacerReparaciones()
+		//no hay que hacer reparaciones.
+		assert.that(!casa.hayReparacionesQueHacer())
+		//está en orden.
+		assert.that(casa.estaEnOrden())
+		//El saldo de la cuenta corriente es 960
+		assert.equals(960, cuentaCorriente.saldo())
+		//el gasto mensual es de 1040
+		assert.equals(1040, casa.gastoTotalDelMes())
+	}
+}
+
+describe "Ejercicio 4: Estrategias de Mantenimiento"{
+	method initialize(){
+		//Si la casa tiene 30% de víveres, necesita 100 pesos para reparaciones,
+		//está asociada a una cuenta combinada con la cuenta con gastos como primaria,
+		//con 20 de gastos de operacion y 0 de saldo. La cuenta corriente como
+		//secundaria y 0 pesos de saldo. La estrategia de mantenimiento es
+		//mínimo indispensable con calidad 3
+		vivere.capacidadOcupadaDeViveres(30)
+		casa.romper(100)
+			
+		cuentaCombinada.cuentaPrimaria(cuentaDeGastoDeMantenimiento)
+		cuentaDeGastoDeMantenimiento.costoPorOperacion(20)
+		cuentaDeGastoDeMantenimiento.saldo(0)
+			
+		cuentaCombinada.cuentaSecundaria(cuentaCorriente)
+		cuentaCorriente.saldo(0)
+			
+		casa.cuentaBancaria(cuentaCombinada)
+			
+		casa.estrategia(minimoEIndispensable)
+		minimoEIndispensable.calidadDeViveres(3)
+	}	
+		
+	test "Estrategia minimo e indispensable"{
+		//Al cambiar de mes y ejecutar el mantenimiento, no hay saldo suficiente
+		//para comprar los víveres, por lo que no se puede realizar.
+		assert.throwsException({casa.cambioDeMes()})
+			
+		//Se deposita 100 pesos en la cuenta combinada
+		cuentaCombinada.depositar(100)
+		assert.equals(80, cuentaCombinada.saldo())
+		//ahora si se puede ejecutar el cambio de mes
+		casa.cambioDeMes()
+			
+		//Verificar que la casa queda con 40% de víveres, se mantiene los 100
+		//pesos para reparaciones, el gasto del mes es 0 y el saldo de la
+		//cuenta combinada es 50
+		assert.equals(40, casa.cantidadOcupadaDeViveres())
+		assert.equals(100, casa.costoDeReparaciones())
+		assert.equals(0, casa.gastoTotalDelMes())
+		assert.equals(50, cuentaCombinada.saldo())
+	}
+}
+
+describe "Probando Estrategia Full"{
+	method initialize(){
+		//Si la casa tiene 30% de víveres, necesita 100 pesos para reparaciones,
+		//está asociada a una cuenta cuenta corriente con 0 pesos de saldo.
+		//La estrategia de mantenimiento es full.
+		vivere.capacidadOcupadaDeViveres(30)
+		casa.romper(100)
+		cuentaCorriente.saldo(0)
+		casa.cuentaBancaria(cuentaCorriente)
+		casa.estrategia(full)
+	}
+		
+	test "Estrategia full"{
+		//Al cambiar de mes, como la casa no está en orden comprará 10% de
+		//víveres. No realizará reparaciones porque no tiene saldo para eso
+		casa.cambioDeMes()
+			
+		//Verificar: que los víveres de la casa son 40, el saldo de la cuenta
+		//es -50 y mantiene los 100 pesos para las reparaciones.
+		assert.equals(40, casa.cantidadOcupadaDeViveres())
+		assert.equals(-50, cuentaCorriente.saldo())
+		assert.equals(100, casa.costoDeReparaciones())
+			
+		//Se depositan 450 pesos en la cuenta corriente, dejando el saldo
+		//de la misma en 400
+		cuentaCorriente.depositar(450)
+		assert.equals(400, cuentaCorriente.saldo())
+			
+		//Al cambiar de mes, como la casa no está en orden, no intentará
+		//comprar víveres porque están al 40%, pero sí realizará las reparaciones
+		casa.cambioDeMes()
+			
+		//Verificar: que los víveres de la casa son 40, el saldo de la cuenta
+		//es 300 y las reparaciones están en 0.
+		assert.equals(40, casa.cantidadOcupadaDeViveres())
+		assert.equals(300, cuentaCorriente.saldo())
+		assert.equals(0, casa.costoDeReparaciones())
+			
+		//Al cambiar de mes nuevamente ejecutando la estrategia, esta vez la
+		//casa sí está en orden. por lo que compra 60% de víveres
+		casa.cambioDeMes()
+			
+		//Verificar: que los víveres son 100 y el saldo de la cuenta es 0
+		assert.equals(100, casa.cantidadOcupadaDeViveres())
+		assert.equals(0, cuentaCorriente.saldo())
+			
+		//Al cambiar de mes nuevamente ejecutando la estrategia, no necesita
+		//comprar nada porque está al 100
+		casa.cambioDeMes()
+			
+		//Verificar: que los víveres son 100 y el saldo de la cuenta es 0
+		assert.equals(100, casa.cantidadOcupadaDeViveres())
+		assert.equals(0, cuentaCorriente.saldo())
+	}
+}
+
